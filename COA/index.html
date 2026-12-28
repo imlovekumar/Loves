@@ -88,12 +88,15 @@ function el(tag,cls,text){
   const e=document.createElement(tag); e.className=cls; if(text) e.textContent=text; return e;
 }
 
+// Arr and Dep share one filter option
+const group = s => /^(arr|dep)$/i.test(s) ? "Arr/Dep" : s;
+
 function render(){
   const all = data[tab], q = $("q").value.toLowerCase(), sel = $("st").value;
-  const statuses = [...new Set([...data.up,...data.dn].map(x=>x.status).filter(Boolean))];
+  const statuses = [...new Set([...data.up,...data.dn].map(x=>group(x.status)).filter(Boolean))];
   $("st").replaceChildren(new Option("All status",""), ...statuses.map(s=>new Option(s,s)));
   $("st").value = statuses.includes(sel) ? sel : "";
-  const shown = all.filter(x => (!$("st").value || x.status==$("st").value) &&
+  const shown = all.filter(x => (!$("st").value || group(x.status)==$("st").value) &&
     Object.values(x).join(" ").toLowerCase().includes(q));
   $("up").textContent = "UP ("+data.up.length+")";
   $("dn").textContent = "DN ("+data.dn.length+")";
@@ -120,7 +123,7 @@ function render(){
   $("list").replaceChildren(...[...(tab=="up" ? groups : [...groups].reverse()),other].filter(g => g.rows.length).flatMap(g => {
     const key = tab+g.name, open = q || opened.has(key); // searching opens all
     const b = el("button","sec");
-    b.append(el("span","",(g.st ? g.name+" section" : g.name)+" ("+g.rows.length+")"), el("span","",open?"▲":"▼"));
+    b.append(el("span","",(g.st ? g.name+" Board" : g.name)+" ("+g.rows.length+")"), el("span","",open?"▲":"▼"));
     b.onclick = () => { opened.has(key) ? opened.delete(key) : opened.add(key); render(); };
     return open ? [b, ...g.rows.map(card)] : [b];
   }));
