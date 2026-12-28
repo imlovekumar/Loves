@@ -13,9 +13,18 @@ header{position:sticky;top:0;background:var(--bg);padding:10px 16px}
 button{flex:1;padding:10px;border:1px solid var(--acc);border-radius:8px;background:transparent;color:var(--acc);font-size:15px;font-weight:600}
 button.on{background:var(--acc);color:#fff}
 input,select{box-sizing:border-box;width:100%;margin-top:8px;padding:9px;font-size:16px;border-radius:8px;border:1px solid var(--mute);background:var(--card);color:var(--fg)}
-#info{font-size:12px;color:var(--mute);margin-top:6px}
+.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.search{position:relative;flex:1 1 0;min-width:0}
+.search svg{position:absolute;left:10px;top:calc(50% + 4px);transform:translateY(-50%);width:18px;height:18px;fill:none;stroke:var(--mute);stroke-width:2;stroke-linecap:round}
+.search input{padding-left:36px;height:42px}
+.filters select{width:100%;height:42px}
+#info{font-size:12px;font-weight:600;text-align:center;background:#2e7d32;color:#fff;border-radius:6px;padding:4px 8px;margin-top:8px}
 main{padding:0 16px 16px}
-h2{font-size:15px;color:var(--acc);margin:14px 0 6px}
+button.sec{display:flex;justify-content:space-between;align-items:center;width:100%;margin:12px 0 8px;background:var(--card);text-align:left}
+.c.yellow{background:#fff3b0;color:#17202a}
+.c.yellow .s{color:#4a4f57}
+.s.yl{background:#fff3b0;color:#17202a;border-radius:4px;padding:2px 6px}
+.c.red .s.yl{color:#17202a}
 .c{background:var(--card);border-radius:10px;padding:10px 12px;margin-bottom:8px}
 .c.red{background:#c62828;color:#fff}
 .c.red .s{color:#fff}
@@ -27,8 +36,10 @@ h2{font-size:15px;color:var(--acc);margin:14px 0 6px}
 <body>
 <header>
   <div class="tabs"><button id="up" class="on">UP</button><button id="dn">DN</button></div>
-  <input id="q" placeholder="Search train, loco, station, remarks">
-  <select id="st"><option value="">All status</option></select>
+  <div class="filters">
+    <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input id="q" placeholder="Search" aria-label="Search"></label>
+    <select id="st" aria-label="Status"><option value="">All status</option></select>
+  </div>
   <div id="info">Loading…</div>
 </header>
 <main id="list"></main>
@@ -46,6 +57,7 @@ const SECTIONS = {
 };
 const $ = id => document.getElementById(id);
 let data = {up:[], dn:[]}, tab = "up", sheetTime = "", fetched = "", busy = false;
+const opened = new Set(["upNRE","dnNRE"]); // open sections
 
 function parseCSV(s){
   const rows=[]; let row=[], v="", q=false;
@@ -87,10 +99,11 @@ function render(){
   $("dn").textContent = "DN ("+data.dn.length+")";
   const ended = x => /^(stbld|ter)/i.test(x.status);
   const card = x => {
-    const c=el("div",ended(x)?"c red":"c"), r=el("div","r");
+    const yl = x.loco.split(/\D+/).some(n => /^(49|69|1)/.test(n));
+    const c=el("div",ended(x)?"c red":yl?"c yellow":"c"), r=el("div","r");
     r.append(el("span","t",x.train), el("span","t",x.station));
     c.append(r, el("div","s",[x.status,x.time].filter(Boolean).join(" · ")));
-    if(x.loco) c.append(el("div","s","Loco: "+x.loco));
+    if(x.loco) c.append(el("div",yl&&ended(x)?"s yl":"s","Loco: "+x.loco));
     if(x.remarks) c.append(el("div","s",x.remarks));
     return c;
   };
@@ -104,11 +117,14 @@ function render(){
     const pos = x => g.st ? g.st.indexOf(x.station.toUpperCase()) : 0;
     g.rows.sort((a,b) => ended(a)-ended(b) || (tab=="up" ? pos(a)-pos(b) : pos(b)-pos(a)));
   }
-  $("list").replaceChildren(...[...(tab=="up" ? groups : [...groups].reverse()),other].filter(g => g.rows.length).flatMap(g => [
-    el("h2","",(g.st ? g.name+" section" : g.name)+" ("+g.rows.length+")"),
-    ...g.rows.map(card)
-  ]));
-  if(fetched) $("info").textContent = "Sheet updated "+sheetTime+" · fetched "+fetched;
+  $("list").replaceChildren(...[...(tab=="up" ? groups : [...groups].reverse()),other].filter(g => g.rows.length).flatMap(g => {
+    const key = tab+g.name, open = q || opened.has(key); // searching opens all
+    const b = el("button","sec");
+    b.append(el("span","",(g.st ? g.name+" section" : g.name)+" ("+g.rows.length+")"), el("span","",open?"▲":"▼"));
+    b.onclick = () => { opened.has(key) ? opened.delete(key) : opened.add(key); render(); };
+    return open ? [b, ...g.rows.map(card)] : [b];
+  }));
+  if(fetched) $("info").textContent = "Last Update "+sheetTime+" · Fetched at "+fetched;
 }
 
 async function load(){
@@ -117,7 +133,7 @@ async function load(){
     const res = await fetch(URL_CSV+"&t="+Date.now(), {cache:"no-store"});
     if(!res.ok) throw new Error("HTTP "+res.status);
     const d = extract(parseCSV(await res.text()));
-    data = d; sheetTime = d.time; fetched = new Date().toLocaleTimeString();
+    data = d; sheetTime = d.time; fetched = new Date().toLocaleTimeString("en-GB",{hourCycle:"h23"});
     render();
   }catch(e){
     $("info").textContent = "Update failed: "+e.message+(fetched?" · showing data from "+fetched:"");
